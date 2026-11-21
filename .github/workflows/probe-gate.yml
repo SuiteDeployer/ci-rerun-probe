@@ -1,0 +1,31 @@
+name: probe-gate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  vermelho:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: exit 1
+  portao:
+    needs: vermelho
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: rerun do job vermelho, de dentro da run em andamento
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -x
+          id=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name=="vermelho") | .id')
+          echo "job_id=$id run_id=$RUN_ID run_status=$(gh api repos/$REPO/actions/runs/$RUN_ID --jq .status)"
+          gh api --method POST -i "repos/$REPO/actions/jobs/$id/rerun" || echo "RERUN_FALHOU exit=$?"
+          echo "--- depois ---"
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | "\(.name) id=\(.id) attempt=\(.run_attempt) status=\(.status) conclusion=\(.conclusion)"'
